@@ -1,31 +1,41 @@
-# VPN endpoint exclusion feeds
+# Provider-published VPN server IP lists
 
-These two files combine five upstream IP-range feeds and refresh daily at 05:13 UTC through GitHub Actions. You can also run the updater manually from the Actions tab.
+This repository builds two outputs from the ten provider-specific IP files in [Joe12387/open-source-vpn-ip-lists](https://github.com/Joe12387/open-source-vpn-ip-lists). The updater runs daily at 13:13 UTC and can also be started manually from GitHub Actions.
+
+The build no longer uses X4BNet VPN/datacenter ranges or the millshre5 CSV. It does not merge broad datacenter or ASN ranges into these outputs.
+
+## Sources
+
+Each upstream file is a plain-text list of individual IP addresses:
+
+- [AirVPN](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/airvpn.txt)
+- [IVPN](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/ivpn.txt)
+- [Mullvad](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/mullvad.txt)
+- [NordVPN](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/nordvpn.txt)
+- [OVPN.com](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/ovpn.txt)
+- [Private Internet Access](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/pia.txt)
+- [ProtonVPN](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/protonvpn.txt)
+- [RiseupVPN](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/riseupvpn.txt)
+- [Surfshark](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/surfshark.txt)
+- [Windscribe](https://raw.githubusercontent.com/Joe12387/open-source-vpn-ip-lists/master/windscribe.txt)
 
 ## GL.iNet GUI
 
 Use this raw URL in the GL.iNet subscription URL field for the specified-domain/IP exclusion list:
 
-`https://raw.githubusercontent.com/dnses/vpn-endpoint-exclusions/main/output/glinet-vpn-exclusions.txt`
+https://raw.githubusercontent.com/dnses/vpn-endpoint-exclusions/main/output/glinet-vpn-exclusions.txt
 
-The file contains one IP address or CIDR per line, with IPv4 and IPv6 entries. Use the router’s Detect/Update action and verify that the firmware accepts the imported entries.
+The file has one IP host route per line. IPv4 addresses use /32 and IPv6 addresses use /128; it contains no aggregated network ranges. Confirm that the router firmware accepts the imported entries.
 
 ## Surge
 
-Add this to the Surge profile’s `[Rule]` section, above broader matching rules:
+Add this to the Surge profile’s [Rule] section, above broader matching rules:
 
-`RULE-SET,https://raw.githubusercontent.com/dnses/vpn-endpoint-exclusions/main/output/surge-vpn-ip-rules.list,DIRECT`
 
-The linked file contains Surge `IP-CIDR` and `IP-CIDR6` rules. This sends matching traffic DIRECT from Surge; it does not by itself create a router-level VPN bypass.
+```RULE-SET,https://raw.githubusercontent.com/dnses/vpn-endpoint-exclusions/main/output/surge-vpn-ip-rules.list,DIRECT
+```
+The rule set contains Surge IP-CIDR and IP-CIDR6 host routes (/32 and /128). Matching traffic goes DIRECT in Surge. This does not itself create a router-level VPN bypass.
 
-## Sources and scope
+## Scope and limitations
 
-The updater combines X4BNet’s VPN IPv4/IPv6 lists, X4BNet’s datacenter IPv4/IPv6 lists, and the IP/network column of millshre5’s VPN provider CSV. Entries are normalized and deduplicated. The datacenter feeds are broad and can include addresses that are not VPN endpoints, so using all five sources may cause unrelated cloud-hosted services to match. These feeds cover published IP ranges, not every VPN provider or VPN hostname worldwide.
-
-Upstream sources:
-
-- `https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt`
-- `https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv6.txt`
-- `https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt`
-- `https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv6.txt`
-- `https://raw.githubusercontent.com/millshre5/vpnips/main/vpn_ip_provider_list.csv`
+These are IP lists for the VPN services represented by the upstream project, based on provider-published server data. They are IP-only lists, not domain lists. Coverage is not exhaustive, upstream snapshots can lag provider changes, and an IP can be reassigned or shared. A match indicates an address listed for a VPN service; it is not proof that a particular connection is VPN traffic.
