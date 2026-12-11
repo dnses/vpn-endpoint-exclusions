@@ -1,0 +1,101 @@
+name: Update VPN IP lists
+
+on:
+  schedule:
+    - cron: "13 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-lists:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Fetch, normalize, and write both formats
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import csv
+          import io
+          import ipaddress
+          import os
+          import urllib.request
+
+          SOURCES = [
+              ("X4B VPN IPv4", "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt", False),
+              ("X4B VPN IPv6", "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv6.txt", False),
+              ("X4B datacenter IPv4", "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt", False),
+              ("X4B datacenter IPv6", "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv6.txt", False),
+              ("VPN provider CSV", "https://raw.githubusercontent.com/millshre5/vpnips/main/vpn_ip_provider_list.csv", True),
+          ]
+
+          all_networks = set()
+          counts = {}
+          for label, url, is_csv in SOURCES:
+              request = urllib.request.Request(url, headers={"User-Agent": "vpn-endpoint-exclusions-list-builder"})
+              with urllib.request.urlopen(request, timeout=90) as response:
+                  body = response.read().decode("utf-8-sig")
+              candidates = []
+              if is_csv:
+                  for row in csv.reader(io.StringIO(body)):
+                      if row:
+                          candidates.append(row[0].strip())
+              else:
+                  candidates = body.splitlines()
+              source_networks = set()
+              for raw in candidates:
+                  value = raw.strip().split("#", 1)[0].strip()
+                  if not value:
+                      continue
+                  try:
+                      source_networks.add(ipaddress.ip_network(value, strict=False))
+                  except ValueError:
+                      continue
+              if len(source_networks) < 10:
+                  raise RuntimeError(f"Source validation failed for {label}: only {len(source_networks)} valid networks")
+              counts[label] = len(source_networks)
+              all_networks.update(source_networks)
+
+          if len(all_networks) < 1000:
+              raise RuntimeError(f"Combined list unexpectedly small: {len(all_networks)} networks")
+
+          def ordered(version):
+              return sorted(
+                  (network for network in all_networks if network.version == version),
+                  key=lambda network: (int(network.network_address), network.prefixlen),
+              )
+
+          ipv4 = ordered(4)
+          ipv6 = ordered(6)
+          os.makedirs("output", exist_ok=True)
+
+          glinet_lines = [network.with_prefixlen for network in ipv4 + ipv6]
+          surge_lines = [f"IP-CIDR,{network.with_prefixlen}" for network in ipv4]
+          surge_lines += [f"IP-CIDR6,{network.with_prefixlen}" for network in ipv6]
+
+          with open("output/glinet-vpn-exclusions.txt", "w", encoding="utf-8") as file:
+              file.write("\n".join(glinet_lines) + "\n")
+          with open("output/surge-vpn-ip-rules.list", "w", encoding="utf-8") as file:
+              file.write("\n".join(surge_lines) + "\n")
+
+          print("SOURCE_COUNTS", counts)
+          print("TOTAL_UNIQUE_NETWORKS", len(all_networks))
+          print("IPV4_NETWORKS", len(ipv4))
+          print("IPV6_NETWORKS", len(ipv6))
+          PY
+
+      - name: Commit changed list files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add output/glinet-vpn-exclusions.txt output/surge-vpn-ip-rules.list
+          if git diff --cached --quiet; then
+            echo "Lists are unchanged"
+          else
+            git commit -m "Refresh generated VPN IP lists"
+            git push
+          fi
